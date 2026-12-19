@@ -25,6 +25,7 @@ only (training code is not included).
   Qwen2.5-VL. 
 - **2026/10/25:** Full preprocessed evaluation scenes (with depth) are released
   on [HuggingFace](https://huggingface.co/datasets/manifoldtech/Manifold4D-Eval).
+- **2026/12/19:** Manifold4D has been accepted to **ICLR 2027**! 🎉
 
 ## Demo
 https://github.com/user-attachments/assets/3d22a67d-260d-44f5-9244-76d4d3e2b62e
