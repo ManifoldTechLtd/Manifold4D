@@ -52,15 +52,20 @@
     48
   ],
   "source_frames_total": 49,
-  "height": 480,
-  "width": 848,
+  "height": 384,
+  "width": 672,
   "fps": 24.0,
   "video_length": 49,
-  "frame_sampling": "window",
+  "frame_sampling": "linspace",
   "frame_offset": 0,
   "point_radius": 2,
   "point_stride": 1,
   "depth_conf_threshold": null,
   "dyn_dilate_radius": 3,
-  "exporter": "scripts/export_demo_scene.py"
+  "exporter": "scripts/export_demo_scene.py",
+  "resampled_from": {
+    "height": 480,
+    "width": 848,
+    "video_length": 49
+  }
 }

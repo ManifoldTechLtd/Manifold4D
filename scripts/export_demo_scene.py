@@ -27,6 +27,10 @@ Typical usage (inside the Manifold4D repo, scene data under
         --scene_dir  data/ours_eval_data/gold-fish_vggt \\
         --trajectory data/val_traj/gold-fish/f1/trajectory_new/trajectory.npz \\
         --out_dir    assets/demo/gold-fish
+
+Like ``manifold4d.generate``, the exporter samples 49 frames evenly across
+the scene and fits the source aspect ratio to a 384 x 672 canvas (H x W).
+Use ``--frame_sampling window`` to export a contiguous segment instead.
 """
 
 from __future__ import annotations
@@ -44,6 +48,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
 from manifold4d.generate import (  # noqa: E402
+    add_video_args,
     fit_dimensions_to_area,
     load_scene_sample,
     save_video_mp4,
@@ -64,7 +69,7 @@ def _npz_shape(path: Path, key: str) -> tuple:
     return tuple(int(x) for x in m.group(1).split(b",") if x.strip())
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(argv=None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
         description="Export a demo bundle (source/render/masks/text/trajectory) "
                     "from a preprocessed scene.",
@@ -77,18 +82,7 @@ def parse_args() -> argparse.Namespace:
                         "trajectory.npz (e.g. from build_val_traj.py).")
     p.add_argument("--out_dir", type=str, required=True,
                    help="Output demo bundle directory.")
-    # Export window: a contiguous 4n+1 block of the source clip.
-    p.add_argument("--video_length", type=int, default=77,
-                   help="Frames to export (must be 4n+1).")
-    p.add_argument("--frame_offset", type=int, default=0,
-                   help="Start frame of the exported window.")
-    p.add_argument("--frame_sampling", choices=["linspace", "window"],
-                   default="window",
-                   help="window = contiguous block at --frame_offset "
-                        "(temporal-consistent demo default).")
-    # Resolution & rendering (mirror manifold4d.generate defaults).
-    p.add_argument("--height", type=int, default=480, help="Model height.")
-    p.add_argument("--width", type=int, default=832, help="Model width.")
+    add_video_args(p)
     p.add_argument("--point_stride", type=int, default=1)
     p.add_argument("--point_radius", type=int, default=2)
     p.add_argument("--depth_conf_threshold", type=float, default=None)
@@ -99,7 +93,7 @@ def parse_args() -> argparse.Namespace:
                    help="Output fps (0 = auto from source trajectory).")
     p.add_argument("--device", type=str, default="cuda:0",
                    help="Device for the point-cloud conditioning render.")
-    return p.parse_args()
+    return p.parse_args(argv)
 
 
 def _slice_npz(traj_path: Path, frame_ids: np.ndarray,
@@ -217,7 +211,7 @@ def main() -> None:
     meta = {
         "scene": scene_dir.name.removesuffix("_vggt"),
         "frame_ids": frame_ids.tolist(),
-        "source_frames_total": int(frame_ids.max()) + 1,
+        "source_frames_total": int(T_total),
         "height": H, "width": W, "fps": fps,
         "video_length": T, "frame_sampling": args.frame_sampling,
         "frame_offset": args.frame_offset,

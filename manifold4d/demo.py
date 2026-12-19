@@ -19,9 +19,12 @@ runs WITHOUT VGGT-Omega, SAM3, or Qwen-VL, and without any depth data::
 Usage::
 
     python -m manifold4d.demo \\
-        --demo_dir   assets/demo/gold-fish \\
+        --demo_dir   assets/demo/snowboard \\
         --checkpoint checkpoints/manifold4d \\
-        --output_dir output/demo_gold-fish
+        --output_dir output/demo_snowboard
+
+The three bundled scenes each contain 49 frames at 384 x 672 (H x W).
+The released config and CLI defaults use CFG 5.0 and 50 sampling steps.
 
 Model and asset paths are configured in ``configs/manifold4d.yaml``
 (``paths:`` section); CLI flags and environment variables override them,
@@ -41,7 +44,9 @@ import numpy as np
 import torch
 
 from manifold4d.generate import (
+    DEFAULT_VIDEO_LENGTH,
     _c2w_from_traj,
+    add_sampler_args,
     load_config_paths,
     load_manifold4d_model,
     save_video_mp4,
@@ -208,18 +213,10 @@ def parse_args(argv=None) -> argparse.Namespace:
                         "`wan_checkpoint` key in the config `paths:` section.")
     p.add_argument("--vae_checkpoint", type=str, default=None,
                    help="Wan2.1 VAE checkpoint override.")
-    # Diffusion sampler
-    p.add_argument("--num_steps", type=int, default=50,
-                   help="Diffusion sampling steps (20-50).")
-    p.add_argument("--video_length", type=int, default=0,
-                   help="Truncate the bundle to its first N frames (must "
-                        "be 4n+1; 0 = use the whole bundle). Lower N "
-                        "linearly reduces the diffusion peak memory.")
-    p.add_argument("--guidance_scale", type=float, default=None,
-                   help="CFG scale (falls back to the config YAML).")
-    p.add_argument("--shift", type=float, default=None,
-                   help="Flow-matching scheduler shift.")
-    p.add_argument("--seed", type=int, default=42)
+    add_sampler_args(p)
+    p.add_argument("--video_length", type=int, default=DEFAULT_VIDEO_LENGTH,
+                   help="Use the first N frames (4n+1). Set 0 to use all "
+                        "frames in a custom bundle.")
     # Text
     p.add_argument("--neg_prompt_emb", type=str, default=None,
                    help="CFG negative-prompt embedding .pt override (default: "
@@ -234,14 +231,15 @@ def main() -> None:
     device = torch.device(args.device)
 
     sample, text_emb, fps, _meta = load_demo_sample(args.demo_dir)
-    if args.video_length:
-        T_full = sample["src_video"].shape[1]
+    T_full = sample["src_video"].shape[1]
+    if args.video_length not in (0, T_full):
         T2 = args.video_length
-        if (T2 - 1) % 4 != 0:
+        if T2 < 1 or (T2 - 1) % 4 != 0:
             raise ValueError(f"--video_length {T2} must satisfy 4n+1")
-        if T2 >= T_full:
+        if T2 > T_full:
             raise ValueError(
-                f"--video_length {T2} exceeds the {T_full} bundled frames")
+                f"--video_length {T2} exceeds the {T_full} bundled frames. "
+                "Use --video_length 0 for the entire bundle.")
         sl = slice(0, T2)
         sample["src_video"] = sample["src_video"][:, sl]
         sample["render_video"] = sample["render_video"][:, sl]

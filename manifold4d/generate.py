@@ -29,7 +29,7 @@ Usage::
         --trajectory  data/val_traj/dog/f1/trajectory_new/trajectory.npz \\
         --checkpoint  checkpoints/manifold4d \\
         --output_dir  output/dog_f1 \\
-        --num_steps 20
+        --num_steps 50
 
 Model and asset paths are configured in ``configs/manifold4d.yaml``
 (``paths:`` section); CLI flags and environment variables override them.
@@ -460,7 +460,8 @@ def load_manifold4d_model(args, device):
 
     # Store config values for later use
     args.prior_sigma = model_cfg.get("prior_sigma", 0.3)
-    args.guidance_scale = args.guidance_scale or inference_cfg.get("guidance_scale", 5.0)
+    if args.guidance_scale is None:
+        args.guidance_scale = inference_cfg.get("guidance_scale", 5.0)
     if args.shift is None:
         args.shift = inference_cfg.get("timestep_shift", 5.0)
 
@@ -574,6 +575,44 @@ def run_manifold4d_generation(
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+DEFAULT_VIDEO_LENGTH = 49
+
+
+def add_video_args(p: argparse.ArgumentParser) -> None:
+    """Shared canvas and sampling settings for scene generation and export."""
+    # Resolution & frames.  Defaults follow the evaluation setting: 49 frames
+    # (13 latent frames under the Wan VAE's 4x temporal stride, matching the
+    # RoPE offset in configs/manifold4d.yaml) at a 384x672 canvas.
+    p.add_argument("--height", type=int, default=384,
+                   help="Canvas height. The canvas area sets the target pixel "
+                        "count while preserving the source aspect ratio.")
+    p.add_argument("--width", type=int, default=672,
+                   help="Canvas width. Both output dimensions are rounded "
+                        "to multiples of 16.")
+    p.add_argument("--video_length", type=int, default=DEFAULT_VIDEO_LENGTH,
+                   help="Frames to sample (must be 4n+1).")
+    p.add_argument("--frame_sampling", choices=["linspace", "window"],
+                   default="linspace",
+                   help="linspace resamples the whole clip; window takes a "
+                        "contiguous block starting at --frame_offset.")
+    p.add_argument("--frame_offset", type=int, default=0,
+                   help="Start frame for --frame_sampling window "
+                        "(negative indexes from the end).")
+
+
+def add_sampler_args(p: argparse.ArgumentParser) -> None:
+    """Diffusion settings shared by full inference and bundled demos."""
+    p.add_argument("--num_steps", type=int, default=50,
+                   help="Number of diffusion sampling steps.")
+    p.add_argument("--guidance_scale", type=float, default=None,
+                   help="CFG scale override. If unset (%(default)s), use the "
+                        "YAML value (5.0 in the released config).")
+    p.add_argument("--shift", type=float, default=None,
+                   help="Flow-matching scheduler shift (falls back to the "
+                        "config YAML).")
+    p.add_argument("--seed", type=int, default=42)
+
+
 def parse_args(argv=None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
         description="Manifold4D two-stream video generation from "
@@ -602,29 +641,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--vae_checkpoint", type=str, default=None,
                    help="Wan2.1 VAE checkpoint. Falls back to the "
                         "`vae_checkpoint` key in the config `paths:` section.")
-    # Resolution & frames.  Defaults follow the evaluation setting: 49 frames
-    # (13 latent frames under the Wan VAE's 4x temporal stride, matching the
-    # RoPE offset in configs/manifold4d.yaml) at a 384x672 canvas.
-    p.add_argument("--height", type=int, default=384, help="VAE/render height.")
-    p.add_argument("--width", type=int, default=672, help="VAE/render width.")
-    p.add_argument("--video_length", type=int, default=49,
-                   help="Frames to generate (must be 4n+1).")
-    p.add_argument("--frame_sampling", choices=["linspace", "window"],
-                   default="linspace",
-                   help="linspace resamples the whole clip; window takes a "
-                        "contiguous block starting at --frame_offset.")
-    p.add_argument("--frame_offset", type=int, default=0,
-                   help="Start frame for --frame_sampling window "
-                        "(negative indexes from the end).")
-    # Diffusion sampler
-    p.add_argument("--num_steps", type=int, default=50,
-                   help="Diffusion sampling steps (20-50).")
-    p.add_argument("--guidance_scale", type=float, default=None,
-                   help="CFG scale (falls back to the config YAML).")
-    p.add_argument("--shift", type=float, default=None,
-                   help="Flow-matching scheduler shift (falls back to the "
-                        "training config).")
-    p.add_argument("--seed", type=int, default=42)
+    add_video_args(p)
+    add_sampler_args(p)
     # Rendering & reconstruction
     p.add_argument("--point_stride", type=int, default=1,
                    help="Pixel stride for point cloud subsampling.")

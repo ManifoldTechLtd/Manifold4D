@@ -60,8 +60,12 @@ python -m manifold4d.generate \
     --trajectory data/ours_eval_data/val_traj/gold-fish/f1/trajectory_new/trajectory.npz \
     --checkpoint checkpoints/manifold4d \
     --output_dir output/gold-fish_f1 \
-    --num_steps 20
+    --num_steps 50
 ```
+
+The generator defaults to 49 frames, a 384 × 672 target canvas (H × W),
+CFG scale 5.0 and 50 diffusion steps. Output dimensions follow the source
+aspect ratio and are rounded to multiples of 16.
 
 For a zero-download smoke test, the GitHub repository also embeds three
 lightweight demo bundles (`assets/demo/`) that omit depth — see

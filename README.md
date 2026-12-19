@@ -82,7 +82,8 @@ self-attention runs on the compiled
 [flash-attn](https://github.com/Dao-AILab/flash-attention) kernels.
 Without the package, inference falls back to PyTorch's
 `scaled_dot_product_attention` (announced by an import-time warning),
-which needs far more memory and OOMs on 80 GB GPUs at 480x832. If your
+which needs far more memory. At higher resolutions this fallback can
+run out of memory even on an 80 GB GPU. If your
 torch/Python combination has no prebuilt wheel, build flash-attn from
 source per its README.
 
@@ -110,6 +111,24 @@ Download the following weights:
 | SAM3.1                           | `external/sam3/ckpt/sam3.1/sam3.1_multiplex.pt` | per the SAM3 repo                                                                                                                                                         |
 | Qwen2.5-VL-7B                    | `checkpoints/Qwen2.5-VL-7B-Instruct`            | [Qwen/Qwen2.5-VL-7B-Instruct](https://huggingface.co/Qwen/Qwen2.5-VL-7B-Instruct) — scene captioning (or hand-write `caption.txt`)                                      |
 
+## Inference defaults
+
+`python -m manifold4d.generate` and the three bundled demos use the
+following settings by default:
+
+| Setting | Default | CLI flag |
+| --- | --- | --- |
+| Frames | 49 | `--video_length` |
+| Target canvas (H × W) | 384 × 672 | `--height`, `--width` (generation and export only) |
+| CFG scale | 5.0 | `--guidance_scale` |
+| Diffusion steps | 50 | `--num_steps` |
+
+Both `manifold4d.generate` and `scripts/export_demo_scene.py` sample frames
+evenly across the input clip. They use the canvas area as a pixel budget,
+preserve the source aspect ratio and round each dimension to a multiple
+of 16. A 16:9 input produces 384 × 672 frames (H × W). The CFG scale comes from
+[`configs/manifold4d.yaml`](configs/manifold4d.yaml) unless overridden.
+
 ## Quick demo (no preprocessing)
 
 Three pre-built demo scenes ship with the repository under
@@ -127,12 +146,17 @@ python -m manifold4d.demo \
     --demo_dir    assets/demo/snowboard \
     --checkpoint  checkpoints/manifold4d \
     --output_dir  output/demo_snowboard \
-    --num_steps 20
+    --num_steps 50
 ```
+
+`manifold4d.demo` reads the resolution from the bundle. All three examples
+contain 49 frames at 384 × 672 (H × W). For a shorter run, pass
+`--video_length 25` to use the first 25 frames. To use every frame in a
+custom bundle, pass `--video_length 0`.
 
 | Scene | Frames | Content |
 | ------------------------------------------------ | ------ | ------------------------------- |
-| [`snowboard`](assets/demo/snowboard) | 65 | snowboarder on a sunny slope |
+| [`snowboard`](assets/demo/snowboard) | 49 | snowboarder on a sunny slope |
 | [`woman-phone`](assets/demo/woman-phone) | 49 | woman on the phone, lateral move |
 | [`rabbit-basket`](assets/demo/rabbit-basket) | 49 | white rabbit in a basket, crane move |
 
@@ -176,7 +200,7 @@ python -m manifold4d.generate \
     --trajectory  data/val_traj/clip/f1/trajectory_new/trajectory.npz \
     --checkpoint  checkpoints/manifold4d \
     --output_dir  output/clip_f1 \
-    --num_steps 20
+    --num_steps 50
 ```
 
 ### Output layout
